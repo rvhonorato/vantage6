@@ -1,3 +1,4 @@
+import base64
 import logging
 import os
 import tempfile
@@ -6,7 +7,11 @@ from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
 from vantage6.common.enum import AlgorithmStepType, TaskDatabaseType
-from vantage6.common.globals import ContainerEnvNames, NodePolicy
+from vantage6.common.globals import (
+    ENV_VAR_EQUALS_REPLACEMENT,
+    ContainerEnvNames,
+    NodePolicy,
+)
 
 from vantage6.node.k8s.container_manager import ContainerManager
 
@@ -439,6 +444,10 @@ class TestAlgorithmPodSecurity(unittest.TestCase):
         return manager
 
     def _run_job(self, config: dict | None = None):
+        pod_spec = self._create_job(config).spec.template.spec
+        return pod_spec, pod_spec.containers[0]
+
+    def _create_job(self, config: dict | None = None):
         manager = self._manager(config)
         with (
             patch("vantage6.node.k8s.container_manager.RunIO") as run_io_cls,
@@ -455,6 +464,7 @@ class TestAlgorithmPodSecurity(unittest.TestCase):
                 run_id=1,
                 task_info={
                     "id": 1,
+                    "job_id": 7,
                     "init_org": {"id": 1},
                     "method": "m",
                     "parent": None,
@@ -467,9 +477,18 @@ class TestAlgorithmPodSecurity(unittest.TestCase):
                 action=AlgorithmStepType.FEDERATED_COMPUTE,
                 on_status_change=MagicMock(),
             )
-        job = manager.batch_api.create_namespaced_job.call_args.kwargs["body"]
-        pod_spec = job.spec.template.spec
-        return pod_spec, pod_spec.containers[0]
+        return manager.batch_api.create_namespaced_job.call_args.kwargs["body"]
+
+    def test_pod_has_job_id_label_and_env_var(self):
+        template = self._create_job().spec.template
+
+        self.assertEqual(template.metadata.labels["job_id"], "7")
+        env = {e.name: e.value for e in template.spec.containers[0].env}
+        encoded = env[ContainerEnvNames.JOB_ID.value]
+        self.assertEqual(
+            base64.b32decode(encoded.replace(ENV_VAR_EQUALS_REPLACEMENT, "=")),
+            b"7",
+        )
 
     def test_default_pod_is_hardened(self):
         pod_spec, container = self._run_job()
