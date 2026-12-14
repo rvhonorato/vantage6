@@ -577,6 +577,8 @@ class ContainerManager:
             return RunStatus.ACTIVE
 
         task_id = task_info["id"]
+        # A subtask has its own task id but the job id of its parent
+        job_id = task_info["job_id"]
         parent_task_id = get_parent_id(task_info)
 
         try:
@@ -621,6 +623,7 @@ class ContainerManager:
         env_vars[ContainerEnvNames.ALGORITHM_METHOD.value] = task_info["method"]
         env_vars[ContainerEnvNames.FUNCTION_ACTION.value] = action.value
         env_vars[ContainerEnvNames.TASK_ID.value] = str(task_id)
+        env_vars[ContainerEnvNames.JOB_ID.value] = str(job_id)
         env_vars[ContainerEnvNames.NODE_ID.value] = str(self.client.whoami.id_)
         env_vars[ContainerEnvNames.ORGANIZATION_ID.value] = str(
             self.client.whoami.organization_id
@@ -762,7 +765,11 @@ class ContainerManager:
             spec=k8s_client.V1JobSpec(
                 template=k8s_client.V1PodTemplateSpec(
                     metadata=k8s_client.V1ObjectMeta(
-                        labels={"app": run_io.container_name, "role": action}
+                        labels={
+                            "app": run_io.container_name,
+                            "role": action,
+                            "job_id": str(job_id),
+                        }
                     ),
                     spec=k8s_client.V1PodSpec(
                         containers=[container],
