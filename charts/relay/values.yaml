@@ -1,0 +1,12 @@
+relay:
+  image: vantage6-relay:dev
+  imagePullPolicy: IfNotPresent
+  port: 7700
+  # Seconds
+  pendingTimeout: 10
+  logLevel: info
+
+  # Plain TCP: NodePort or LoadBalancer
+  service:
+    type: ClusterIP
+    nodePort: null

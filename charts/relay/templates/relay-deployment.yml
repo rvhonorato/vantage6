@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-relay
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-relay
+    component: relay
+spec:
+  # State is in memory
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-relay
+      component: relay
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-relay
+        component: relay
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: relay
+        image: {{ .Values.relay.image }}
+        imagePullPolicy: {{ .Values.relay.imagePullPolicy }}
+        args:
+        - --listen
+        - 0.0.0.0:{{ .Values.relay.port }}
+        - --pending-timeout
+        - {{ .Values.relay.pendingTimeout | quote }}
+        env:
+        - name: RUST_LOG
+          value: {{ .Values.relay.logLevel | quote }}
+        ports:
+        - name: relay
+          containerPort: {{ .Values.relay.port }}
+          protocol: TCP
+        readinessProbe:
+          tcpSocket:
+            port: relay
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]

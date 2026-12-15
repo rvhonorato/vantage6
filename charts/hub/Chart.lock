@@ -8,8 +8,11 @@ dependencies:
 - name: store
   repository: file://../store
   version: 5.2.0
+- name: relay
+  repository: file://../relay
+  version: 5.2.0
 - name: common
   repository: file://../common
   version: 5.2.0
-digest: sha256:2433caecbff47fa46845232bac4ed27c5e9b4ed4d67f2a1d57412d2a83a52d28
-generated: "2026-12-10T11:02:34.575693+00:00"
+digest: sha256:6a2ebee73b97375280999baf7407607817836b0f67c6f3fb7b845f97e3dee69e
+generated: "2026-12-15T12:33:48.881064487+01:00"

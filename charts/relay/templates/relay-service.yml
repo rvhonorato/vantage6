@@ -1,0 +1,18 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-relay
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+spec:
+  type: {{ .Values.relay.service.type }}
+  selector:
+    app: {{ .Release.Name }}-relay
+    component: relay
+  ports:
+  - name: relay
+    protocol: TCP
+    port: {{ .Values.relay.port }}
+    targetPort: relay
+    {{- if and (eq .Values.relay.service.type "NodePort") .Values.relay.service.nodePort }}
+    nodePort: {{ .Values.relay.service.nodePort }}
+    {{- end }}
