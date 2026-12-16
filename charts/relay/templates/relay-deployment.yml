@@ -30,6 +30,7 @@ spec:
       - name: relay
         image: {{ .Values.relay.image }}
         imagePullPolicy: {{ .Values.relay.imagePullPolicy }}
+        command: ["/relay"]
         args:
         - --listen
         - 0.0.0.0:{{ .Values.relay.port }}

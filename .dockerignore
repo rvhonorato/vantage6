@@ -43,3 +43,6 @@ CITATION.cff
 # Ignore virtual environments
 .venv/
 venv/
+
+# Ignore local Rust builds
+vantage6-relay/target/
