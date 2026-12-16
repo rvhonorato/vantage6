@@ -1,0 +1,60 @@
+{{- $nodeNs := .Values.namespace | default .Release.Namespace }}
+{{- range .Values.gateway.jobs }}
+{{- $jobId := int64 .jobId }}
+---
+# Pods of the job may reach the gateway on the forward ports, and the gateway
+# may reach them on the expose ports. The default policy blocks the rest.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-j{{ $jobId }}-gateway
+  namespace: {{ $.Values.node.taskNamespace }}
+spec:
+  podSelector:
+    matchLabels:
+      job_id: {{ $jobId | quote }}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  {{- if .expose }}
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $nodeNs }}
+      podSelector:
+        matchLabels:
+          app: {{ $.Release.Name }}-gateway
+          component: gateway
+    ports:
+    {{- range .expose }}
+    - protocol: TCP
+      port: {{ int .port }}
+    {{- end }}
+  {{- end }}
+  egress:
+  {{- if .forward }}
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $nodeNs }}
+      podSelector:
+        matchLabels:
+          app: {{ $.Release.Name }}-gateway
+          component: gateway
+    ports:
+    {{- range .forward }}
+    - protocol: TCP
+      port: {{ int .listenPort }}
+    {{- end }}
+  {{- end }}
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{{- end }}
