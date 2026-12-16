@@ -14,7 +14,7 @@ use crate::msg::{Hello, Incoming, JobId, NodeId, Reply, StreamId};
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 // The tokio default of 8 KiB made the prototype about 2x slower
-const COPY_BUF: usize = 64 * 1024;
+pub(crate) const COPY_BUF: usize = 64 * 1024;
 
 type ListenKey = (JobId, NodeId, u16);
 
