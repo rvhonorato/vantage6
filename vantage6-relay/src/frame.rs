@@ -1,3 +1,7 @@
+//! A frame is one control message (`Hello`, `Reply`, `Incoming`): one line of
+//! JSON, ended by `\n`. After the handshake, a connection carries raw stream
+//! bytes, not frames.
+
 use std::io;
 
 use serde::{Serialize, de::DeserializeOwned};
