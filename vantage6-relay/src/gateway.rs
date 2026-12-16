@@ -98,7 +98,9 @@ pub async fn run(config: Config) -> anyhow::Result<()> {
         }
     }
     if tasks.is_empty() {
-        bail!("nothing to expose or forward");
+        // Every node runs a gateway, also a node with no jobs
+        info!("no jobs, waiting");
+        std::future::pending::<()>().await;
     }
     while let Some(result) = tasks.join_next().await {
         result??;
