@@ -134,7 +134,8 @@ s.sendall(b"{}\n")
 print("relay ", s.recv(200).decode().strip())
 EOF
     log "check node 1 to node 2 through the gateways and the relay"
-    helm test "vantage6-$NAME-node-1-user-node" --kube-context "$PROFILE" --namespace default --logs
+    # No --logs: helm looks for the pod in the release namespace, not the task namespace
+    helm test "vantage6-$NAME-node-1-user-node" --kube-context "$PROFILE" --namespace default
 }
 
 down() {
