@@ -8,6 +8,8 @@ NAME=n2n
 DATA="$HOME/v6-sandbox-data"
 HUB_CONFIG="$HOME/.config/vantage6/hub/$NAME.sandbox.yaml"
 RELAY_PORT=30770
+RELAY_IN_CLUSTER="vantage6-$NAME-user-hub-relay.default.svc.cluster.local:7700"
+TEST_JOB=999001
 K8S=(--context "$PROFILE" --namespace default)
 
 cd "$(dirname "$0")/.."
@@ -85,8 +87,40 @@ relay:
       nodePort: $RELAY_PORT
 EOF
     fi
+    setup_sites
     restart_sandbox
     check
+}
+
+# Each node is one site, with its own task namespace and a gateway. For the
+# test job, node 2 serves an echo and node 1 dials it through the relay.
+setup_sites() {
+    local n config
+    for n in 1 2 3; do
+        config="$HOME/.config/vantage6/node/$NAME-node-$n.sandbox.yaml"
+        sed -i "s/^  taskNamespace: vantage6-tasks$/  taskNamespace: vantage6-tasks-$n/" "$config"
+        grep -q '^gateway:' "$config" && continue
+        log "add a gateway to node $n"
+        printf '\n# n2n gateway poc\ngateway:\n  relay: %s\n  nodeId: %s\n' \
+            "$RELAY_IN_CLUSTER" "$n" >>"$config"
+        case $n in
+            1) cat >>"$config" <<EOF
+  jobs:
+  - jobId: $TEST_JOB
+    forward: [{listenPort: 9000, peerNode: 2, port: 8080}]
+  test: {client: true}
+EOF
+            ;;
+            2) cat >>"$config" <<EOF
+  jobs:
+  - jobId: $TEST_JOB
+    expose: [{port: 8080}]
+  test: {server: true}
+EOF
+            ;;
+            *) echo "  jobs: []" >>"$config" ;;
+        esac
+    done
 }
 
 check() {
@@ -99,6 +133,8 @@ s = socket.create_connection(("localhost", int(sys.argv[1])), 3)
 s.sendall(b"{}\n")
 print("relay ", s.recv(200).decode().strip())
 EOF
+    log "check node 1 to node 2 through the gateways and the relay"
+    helm test "vantage6-$NAME-node-1-user-node" --kube-context "$PROFILE" --namespace default --logs
 }
 
 down() {
