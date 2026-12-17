@@ -434,6 +434,7 @@ class TestAlgorithmPodSecurity(unittest.TestCase):
         manager.task_job_labels = {"node_id": "1"}
         manager.batch_api = MagicMock()
         manager.core_api = MagicMock()
+        manager.n2n = None
         manager.num_active_tasks = 0
         manager._setup_algorithm_security(manager.ctx.config)
         return manager

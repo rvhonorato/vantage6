@@ -646,6 +646,15 @@ class ContainerManager:
         if self.run_as_non_root or self.read_only_root_filesystem:
             unencoded_env_vars["HOME"] = TASK_JOB_TMP_PATH
 
+        if self.n2n and self.n2n.ports:
+            try:
+                peers = self.n2n.setup_run(job_id, task_id, parent_task_id, init_org_id)
+            except Exception:
+                self.log.exception("[Algorithm run %s] n2n setup failed", run_id)
+                return RunStatus.FAILED
+            # Plain JSON, so that the algorithm reads it without vantage6 tools
+            unencoded_env_vars["V6_N2N_PEERS"] = json.dumps(peers)
+
         for key, value in self.ctx.config.get("algorithm_env", {}).items():
             if (
                 key in env_vars

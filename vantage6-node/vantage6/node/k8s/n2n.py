@@ -38,11 +38,33 @@ class N2N:
         )
         first, last = os.environ["V6_N2N_FORWARD_PORTS"].split("-")
         self.forward_ports = range(int(first), int(last) + 1)
+        self.ports = [
+            int(p) for p in os.environ.get("V6_N2N_PORTS", "").split(",") if p
+        ]
         self.core_api = core_api
         self.net_api = k8s_client.NetworkingV1Api()
         self.task_namespace = task_namespace
         self.jobs: dict[int, _Job] = {}
         self.lock = threading.Lock()
+
+    def setup_run(
+        self, job_id: int, task_id: int, parent_task_id: int | None, init_org_id: int
+    ) -> dict[str, dict[str, str]]:
+        """Opens the n2n ports of a run and returns its peers for `V6_N2N_PEERS`.
+
+        PoC rule: a run with no parent exposes the ports, a subtask forwards to
+        them at the organization that created it.
+        """
+        if parent_task_id is None:
+            for port in self.ports:
+                self.expose(job_id, task_id, port)
+            return {}
+        return {
+            str(init_org_id): {
+                str(port): self.forward(job_id, init_org_id, port)
+                for port in self.ports
+            }
+        }
 
     def expose(self, job_id: int, task_id: int, port: int) -> None:
         """Offer `port` of the pod of `task_id` to the other nodes of the job."""
