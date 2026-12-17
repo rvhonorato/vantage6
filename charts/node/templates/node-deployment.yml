@@ -40,6 +40,8 @@ spec:
           value: {{ .Values.gateway.controlPort | quote }}
         - name: V6_N2N_FORWARD_PORTS
           value: "{{ int .Values.gateway.forwardPorts.first }}-{{ int .Values.gateway.forwardPorts.last }}"
+        - name: V6_N2N_PORTS
+          value: {{ join "," .Values.gateway.ports | quote }}
         - name: KEYCLOAK_URL
           value: {{ .Values.node.keycloak.url | quote }}
         - name: KEYCLOAK_REALM

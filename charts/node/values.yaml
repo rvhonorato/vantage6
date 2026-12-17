@@ -106,6 +106,9 @@ gateway:
   nodeId: 0
   # The node adds and removes jobs here at run time
   controlPort: 7710
+  # n2n ports of every job: a run with no parent exposes them, a subtask
+  # forwards to them at the organization that created it. Empty: no n2n.
+  ports: []
   # The node picks the forward ports of a job from this range
   forwardPorts:
     first: 20000
