@@ -67,7 +67,6 @@ class AlgorithmClient(ClientBase):
         self.organization = self.Organization(self)
         self.collaboration = self.Collaboration(self)
         self.study = self.Study(self)
-        self.n2n = self.N2N(self)
 
         self._access_token = token
 
@@ -520,28 +519,3 @@ class AlgorithmClient(ClientBase):
                 endpoint="study",
                 params={"collaboration_id": self.parent.collaboration_id},
             )
-
-    class N2N(ClientBase.SubClient):
-        """
-        Node-to-node connections between the algorithms of one job (proof of
-        concept). A site is addressed by its organization id.
-        """
-
-        def expose(self, port: int) -> None:
-            """Let the algorithms of this job at other sites reach `port` here."""
-            response = self.parent.request(
-                "n2n/expose", method="post", json={"port": port}
-            )
-            if "port" not in response:
-                raise RuntimeError(f"n2n expose failed: {response.get('msg')}")
-
-        def forward(self, organization_id: int, port: int) -> str:
-            """Returns the `host:port` that leads to `port` exposed at `organization_id`."""
-            response = self.parent.request(
-                "n2n/forward",
-                method="post",
-                json={"organization_id": organization_id, "port": port},
-            )
-            if "address" not in response:
-                raise RuntimeError(f"n2n forward failed: {response.get('msg')}")
-            return response["address"]
