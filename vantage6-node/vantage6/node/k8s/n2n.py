@@ -193,8 +193,22 @@ class N2N:
                 k8s_client.V1NetworkPolicyIngressRule(_from=gateway, ports=ports)
             ]
         else:
+            # Only central_compute pods get DNS from the chart, and the pod
+            # dials the gateway by name
+            dns = k8s_client.V1NetworkPolicyPeer(
+                namespace_selector=k8s_client.V1LabelSelector(
+                    match_labels={"kubernetes.io/metadata.name": "kube-system"}
+                )
+            )
             spec.egress = [
-                k8s_client.V1NetworkPolicyEgressRule(to=gateway, ports=ports)
+                k8s_client.V1NetworkPolicyEgressRule(to=gateway, ports=ports),
+                k8s_client.V1NetworkPolicyEgressRule(
+                    to=[dns],
+                    ports=[
+                        k8s_client.V1NetworkPolicyPort(protocol=p, port=53)
+                        for p in ("UDP", "TCP")
+                    ],
+                ),
             ]
         return k8s_client.V1NetworkPolicy(metadata=self._meta(name, job_id), spec=spec)
 
