@@ -1,6 +1,7 @@
 FROM ghcr.io/vantage6/infrastructure/algorithm-base:5.0
 
-ENV PKG_NAME=v6_flower
+ENV PKG_NAME=v6_flower \
+  FLWR_DISABLE_UPDATE_CHECK=1
 
 COPY . /app
 RUN pip install /app
