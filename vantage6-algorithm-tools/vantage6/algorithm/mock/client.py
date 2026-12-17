@@ -55,6 +55,8 @@ class MockBaseClient:
             "headers",
             "image",
             "log",
+            "n2n",
+            "N2N",
             "name",
             "node_id",
             "obtain_new_token",

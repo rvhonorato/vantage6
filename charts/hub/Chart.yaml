@@ -17,6 +17,10 @@ dependencies:
     version: "5.2.0"
     repository: file://../store
     condition: store.enabled
+  - name: relay
+    version: "5.2.0"
+    repository: file://../relay
+    condition: relay.enabled
   - name: common
     version: "5.2.0"
     repository: file://../common

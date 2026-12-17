@@ -43,3 +43,6 @@ CITATION.cff
 # Ignore virtual environments
 .venv/
 venv/
+
+# The relay is built with its own context (docker/relay.Dockerfile)
+vantage6-relay/

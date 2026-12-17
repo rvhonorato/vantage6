@@ -1,0 +1,101 @@
+{{- $nodeNs := .Values.namespace | default .Release.Namespace }}
+# Only the node may change the jobs of the gateway, and only pods of a job may
+# dial the forward ports
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: {{ $nodeNs }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}-gateway
+      component: gateway
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+{{ include "node.matchLabels" . | indent 10 }}
+          component: node
+    ports:
+    - protocol: TCP
+      port: {{ int .Values.gateway.controlPort }}
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ .Values.node.taskNamespace }}
+      podSelector:
+        matchExpressions:
+        - key: job_id
+          operator: Exists
+    ports:
+    - protocol: TCP
+      port: {{ int .Values.gateway.forwardPorts.first }}
+      endPort: {{ int .Values.gateway.forwardPorts.last }}
+    {{- range .Values.gateway.jobs }}
+    {{- range .forward }}
+    - protocol: TCP
+      port: {{ int .listenPort }}
+    {{- end }}
+    {{- end }}
+{{- range .Values.gateway.jobs }}
+{{- $jobId := int64 .jobId }}
+---
+# Pods of the job may reach the gateway on the forward ports, and the gateway
+# may reach them on the expose ports. The default policy blocks the rest.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $.Release.Name }}-j{{ $jobId }}-gateway
+  namespace: {{ $.Values.node.taskNamespace }}
+spec:
+  podSelector:
+    matchLabels:
+      job_id: {{ $jobId | quote }}
+  policyTypes:
+  - Ingress
+  - Egress
+  ingress:
+  {{- if .expose }}
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $nodeNs }}
+      podSelector:
+        matchLabels:
+          app: {{ $.Release.Name }}-gateway
+          component: gateway
+    ports:
+    {{- range .expose }}
+    - protocol: TCP
+      port: {{ int .port }}
+    {{- end }}
+  {{- end }}
+  egress:
+  {{- if .forward }}
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $nodeNs }}
+      podSelector:
+        matchLabels:
+          app: {{ $.Release.Name }}-gateway
+          component: gateway
+    ports:
+    {{- range .forward }}
+    - protocol: TCP
+      port: {{ int .listenPort }}
+    {{- end }}
+  {{- end }}
+  - to:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+{{- end }}

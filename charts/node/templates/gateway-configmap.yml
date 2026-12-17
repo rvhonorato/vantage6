@@ -1,0 +1,22 @@
+{{- $taskNs := .Values.node.taskNamespace }}
+{{- $jobs := list }}
+{{- range .Values.gateway.jobs }}
+{{- $jobId := int64 .jobId }}
+{{- $expose := list }}
+{{- range .expose }}
+{{- $target := printf "%s-j%d-%d.%s.svc.cluster.local:%d" $.Release.Name $jobId (int .port) $taskNs (int .port) }}
+{{- $expose = append $expose (dict "port" (int .port) "target" $target) }}
+{{- end }}
+{{- $forward := list }}
+{{- range .forward }}
+{{- $forward = append $forward (dict "listen" (printf "0.0.0.0:%d" (int .listenPort)) "peer_node" (int64 .peerNode) "port" (int .port)) }}
+{{- end }}
+{{- $jobs = append $jobs (dict "job_id" $jobId "expose" $expose "forward" $forward) }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+data:
+  gateway.json: {{ dict "relay" .Values.gateway.relay "node_id" (int64 .Values.gateway.nodeId) "jobs" $jobs | toJson | quote }}

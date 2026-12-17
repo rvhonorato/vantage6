@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: {{ .Values.namespace | default .Release.Namespace }}
+  labels:
+    app: {{ .Release.Name }}-gateway
+    component: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-gateway
+      component: gateway
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-gateway
+        component: gateway
+      annotations:
+        # The config is read only at start, so restart on a change
+        checksum/config: {{ include (print $.Template.BasePath "/gateway-configmap.yml") . | sha256sum }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: gateway
+        image: {{ .Values.gateway.image }}
+        imagePullPolicy: {{ .Values.gateway.imagePullPolicy }}
+        command: ["/gateway"]
+        args: ["--config", "/etc/n2n/gateway.json", "--control", "0.0.0.0:{{ int .Values.gateway.controlPort }}"]
+        env:
+        - name: RUST_LOG
+          value: {{ .Values.gateway.logLevel | quote }}
+        volumeMounts:
+        - name: config
+          mountPath: /etc/n2n
+          readOnly: true
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
+      volumes:
+      - name: config
+        configMap:
+          name: {{ .Release.Name }}-gateway

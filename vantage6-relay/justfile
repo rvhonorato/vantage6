@@ -1,0 +1,148 @@
+# n2n relay PoC: a local v6 sandbox on minikube, with the relay at the hub.
+
+set default-list
+set working-directory := ".."
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+profile := "v6-sandbox"
+name := "n2n"
+data := home_directory() / "v6-sandbox-data"
+hub_config := home_directory() / ".config/vantage6/hub" / (name + ".sandbox.yaml")
+node_configs := home_directory() / ".config/vantage6/node"
+relay_port := "30770"
+hq_url := "http://localhost:30761/hq"
+auth_url := "http://localhost:30764"
+k8s := "--context " + profile + " --namespace default"
+node_image := "n2n-node"
+flower_image := "ghcr.io/rvhonorato/v6-n2n-flwr:b3f8ca4"
+# Build inside minikube, so the sandbox needs no registry
+docker_env := 'eval "$(minikube -p ' + profile + ' docker-env)"'
+
+# Create or update the sandbox: cluster, all images, configs, restart and checks
+setup: _cluster build-node build-relay _hub _sites restart check
+
+# Build the node and HQ image (restart to use it)
+build-node:
+    {{ docker_env }} && docker build -t {{ node_image }} -f docker/node-and-hq.Dockerfile .
+
+# Build the relay and gateway image (restart to use it)
+build-relay:
+    {{ docker_env }} && docker build -t vantage6-relay:dev -f docker/relay.Dockerfile vantage6-relay
+
+# Stop and start the whole sandbox
+restart:
+    uv run v6 sandbox stop --name {{ name }} {{ k8s }}
+    uv run v6 sandbox start --name {{ name }} {{ k8s }} --local-chart-dir charts
+
+# Check the UI, HQ, the relay, and node 1 to node 2 through the gateways
+check:
+    curl -s -o /dev/null -w "ui     %{http_code}\n" localhost:30760
+    curl -s -o /dev/null -w "hq     %{http_code}\n" {{ hq_url }}/version
+    python3 -c 'import socket; s = socket.create_connection(("localhost", {{ relay_port }}), 3); s.sendall(b"{}\n"); print("relay ", s.recv(200).decode().strip())'
+    # No --logs: helm looks for the pod in the release namespace, not the task namespace
+    helm test vantage6-{{ name }}-node-1-user-node --kube-context {{ profile }} --namespace default
+
+# The node opens the n2n ports of the job when the algorithm asks for them.
+[doc("M6: run Flower FedAvg as a vantage6 task through the relay")]
+flower:
+    #!/usr/bin/env -S uv run python
+    from vantage6.client import Client
+
+    print("start the Flower task: a browser opens, sign in with admin/admin")
+    client = Client(hq_url="{{ hq_url }}", auth_url="{{ auth_url }}")
+    client.authenticate()
+    org = {o["name"]: o["id"] for o in client.organization.list(per_page=100)["data"]}
+    task = client.task.create(
+        collaboration=1,
+        organizations=[org["org_1"]],
+        name="flower-fedavg",
+        image="{{ flower_image }}",
+        description="n2n M6: Flower FedAvg through the relay",
+        method="train",
+        arguments={},
+        session=1,
+        action="central_compute",
+    )
+    print("job", task["job_id"], "result", client.wait_for_results(task["id"]))
+    for t in client.task.list(job=task["job_id"])["data"]:
+        for run in client.run.from_task(t["id"])["data"]:
+            print(f"\n--- task {t['id']} ({t['name']}) run {run['id']}: {run['status']}")
+            print(run.get("log") or "")
+
+# Remove the sandbox and the minikube profile
+down:
+    -uv run v6 sandbox stop --name {{ name }} {{ k8s }}
+    # remove crashes with --data-dir (a CLI bug), so clean the data folder below
+    -uv run v6 sandbox remove --name {{ name }}
+    # Files in the data folder belong to container users
+    docker run --rm --user 0 -v "{{ data }}:/d" alpine sh -c 'rm -rf /d/* /d/.[!.]*'
+    minikube delete -p {{ profile }}
+
+_cluster:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    minikube -p {{ profile }} status >/dev/null 2>&1 && exit 0
+    mkdir -p "{{ data }}"
+    minikube start -p {{ profile }} --driver=docker --container-runtime=docker --cni=calico \
+        --cpus=6 --memory=12g \
+        --ports=30760:30760 --ports=30761:30761 --ports=30762:30762 \
+        --ports=30763:30763 --ports=30764:30764 --ports={{ relay_port }}:{{ relay_port }} \
+        --mount --mount-string="{{ data }}:{{ data }}"
+
+# Create the sandbox if needed, and enable the relay in the hub config
+_hub:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ ! -f "{{ hub_config }}" ]]; then
+        echo "create sandbox {{ name }}: a browser opens, sign in with admin/admin"
+        uv run v6 sandbox new --name {{ name }} --node-image {{ node_image }} \
+            --local-chart-dir charts --data-dir "{{ data }}" {{ k8s }}
+    fi
+    # v6 sandbox new cannot enable the relay, so add it to the hub config
+    grep -q '^relay:' "{{ hub_config }}" || cat >>"{{ hub_config }}" <<EOF
+
+    # n2n relay poc
+    relay:
+      enabled: true
+      relay:
+        service:
+          type: NodePort
+          nodePort: {{ relay_port }}
+    EOF
+
+# Each node is one site, with its own task namespace and a gateway. For the
+# test job, node 2 serves an echo and node 1 dials it.
+_sites:
+    #!/usr/bin/env python3
+    import json
+    from pathlib import Path
+
+    test_job = 999001
+    for n in (1, 2, 3):
+        path = Path("{{ node_configs }}") / f"{{ name }}-node-{n}.sandbox.yaml"
+        text = path.read_text().split("# n2n gateway poc\n")[0]
+        text = text.replace(
+            "  taskNamespace: vantage6-tasks\n", f"  taskNamespace: vantage6-tasks-{n}\n"
+        )
+        # Pull the algorithm image from ghcr, so a new push is used. Earlier
+        # runs set it to false for a local image.
+        text = text.replace(
+            "    require_algorithm_pull: false\n", "    require_algorithm_pull: true\n"
+        )
+        jobs = []
+        if n == 1:
+            jobs.append({"jobId": test_job, "forward": [{"listenPort": 9000, "peerNode": 2, "port": 8080}]})
+        if n == 2:
+            jobs.append({"jobId": test_job, "expose": [{"port": 8080}]})
+        gateway = {
+            "relay": "vantage6-{{ name }}-user-hub-relay.default.svc.cluster.local:7700",
+            # The n2n address is the organization id; node n belongs to org_n (id n)
+            "nodeId": n,
+            "jobs": jobs,
+        }
+        if n == 1:
+            gateway["test"] = {"client": True}
+        if n == 2:
+            gateway["test"] = {"server": True}
+        # JSON is valid YAML
+        path.write_text(f"{text}# n2n gateway poc\ngateway: {json.dumps(gateway)}\n")

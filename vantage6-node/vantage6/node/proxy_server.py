@@ -4,6 +4,7 @@ with HQ. It contains general methods for any routes, and methods to handle tasks
 results, including their encryption and decryption.
 """
 
+import base64
 import json
 import logging
 import traceback
@@ -519,6 +520,66 @@ def stream_handler_post() -> FlaskResponse:
         status=backend_response.status_code,
         headers=dict(backend_response.headers),
     )
+
+
+def _n2n_job() -> tuple[int, int]:
+    """Returns the job and task id of the calling algorithm.
+
+    HQ checks the token when the proxy gets the task with it, so the claims
+    that are read here without a check are safe to use after that.
+    """
+    auth = request.headers["Authorization"]
+    payload = auth.removeprefix("Bearer ").split(".")[1]
+    claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    task_id = int(claims["sub"]["task_id"])
+    response = make_request("get", f"task/{task_id}", headers={"Authorization": auth})
+    return int(response.json()["job_id"]), task_id
+
+
+def _n2n(action: Callable) -> tuple[dict, HTTPStatus]:
+    if app.config.get("N2N") is None:
+        return {"msg": "n2n is not enabled at this node"}, HTTPStatus.NOT_FOUND
+    try:
+        job_id, task_id = _n2n_job()
+    except Exception:
+        log.exception("n2n: cannot identify the algorithm")
+        return {"msg": "Not a valid algorithm token"}, HTTPStatus.UNAUTHORIZED
+    try:
+        return action(app.config["N2N"], job_id, task_id, request.get_json())
+    except (KeyError, TypeError) as exc:
+        return {"msg": f"missing field {exc}"}, HTTPStatus.BAD_REQUEST
+    except ValueError as exc:
+        return {"msg": str(exc)}, HTTPStatus.CONFLICT
+    except Exception:
+        log.exception("n2n request failed")
+        return {
+            "msg": "n2n request failed, see node logs"
+        }, HTTPStatus.INTERNAL_SERVER_ERROR
+
+
+@app.route("/n2n/expose", methods=["POST"])
+def n2n_expose():
+    """Offer `port` of this algorithm to the other organizations of the job."""
+
+    def expose(n2n, job_id, task_id, body):
+        n2n.expose(job_id, task_id, int(body["port"]))
+        return {"port": int(body["port"])}, HTTPStatus.OK
+
+    return _n2n(expose)
+
+
+@app.route("/n2n/forward", methods=["POST"])
+def n2n_forward():
+    """Returns the address where this algorithm reaches `port` of the job at
+    `organization_id`."""
+
+    def forward(n2n, job_id, task_id, body):
+        # The n2n address of a site is its organization id: a job is in one
+        # collaboration, which has one node for each organization
+        org_id, port = int(body["organization_id"]), int(body["port"])
+        return {"address": n2n.forward(job_id, org_id, port)}, HTTPStatus.OK
+
+    return _n2n(forward)
 
 
 @app.route("/<path:hq_path>", methods=["GET", "POST", "PATCH", "PUT", "DELETE"])

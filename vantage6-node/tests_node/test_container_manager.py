@@ -455,6 +455,7 @@ class TestAlgorithmPodSecurity(unittest.TestCase):
                 run_id=1,
                 task_info={
                     "id": 1,
+                    "job_id": 7,
                     "init_org": {"id": 1},
                     "method": "m",
                     "parent": None,

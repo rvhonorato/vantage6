@@ -33,6 +33,11 @@ rules:
   resources: ["services"]
   verbs: ["create", "delete", "get", "list"]
 
+# n2n: the node opens the gateway to the pods of a job for the job's lifetime
+- apiGroups: ["networking.k8s.io"]
+  resources: ["networkpolicies"]
+  verbs: ["create", "delete", "get", "list"]
+
 # The node needs to be able to create and manage secrets for storing sensitive data
 # that algorithms might need, such as credentials or configuration.
 - apiGroups: [""]

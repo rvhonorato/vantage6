@@ -1,0 +1,96 @@
+{{- $nodeNs := .Values.namespace | default .Release.Namespace }}
+{{- $image := .Values.node.image | default "ghcr.io/vantage6/infrastructure/node:uluru" }}
+{{- range .Values.gateway.jobs }}
+{{- $jobId := int64 .jobId }}
+{{- if $.Values.gateway.test.server }}
+{{- range .expose }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $.Release.Name }}-j{{ $jobId }}-echo-{{ int .port }}
+  namespace: {{ $.Values.node.taskNamespace }}
+  labels:
+    job_id: {{ $jobId | quote }}
+spec:
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+  containers:
+  - name: echo
+    image: {{ $image }}
+    imagePullPolicy: IfNotPresent
+    command:
+    - python
+    - -c
+    - |
+      import socket, threading
+      def echo(c):
+          while d := c.recv(65536):
+              c.sendall(d)
+          c.close()
+      s = socket.create_server(("0.0.0.0", {{ int .port }}))
+      while True:
+          threading.Thread(target=echo, args=(s.accept()[0],), daemon=True).start()
+    ports:
+    - containerPort: {{ int .port }}
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+{{- end }}
+{{- end }}
+{{- if $.Values.gateway.test.client }}
+{{- range .forward }}
+---
+# Run with `helm test`: passes when the echo comes back through the relay
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $.Release.Name }}-j{{ $jobId }}-check-{{ int .listenPort }}
+  namespace: {{ $.Values.node.taskNamespace }}
+  labels:
+    job_id: {{ $jobId | quote }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+  containers:
+  - name: check
+    image: {{ $image }}
+    imagePullPolicy: IfNotPresent
+    command:
+    - python
+    - -c
+    - |
+      import os, socket, sys, time
+      addr = ("{{ $.Release.Name }}-gateway.{{ $nodeNs }}.svc.cluster.local", {{ int .listenPort }})
+      data = os.urandom(100_000)
+      # The peer gateway may still be starting
+      for attempt in range(15):
+          try:
+              c = socket.create_connection(addr, 10)
+              c.sendall(data)
+              c.shutdown(socket.SHUT_WR)
+              got = b""
+              while d := c.recv(65536):
+                  got += d
+              if got == data:
+                  print("echo ok, attempt", attempt + 1)
+                  sys.exit(0)
+              print("attempt", attempt + 1, "got", len(got), "bytes")
+          except OSError as err:
+              print("attempt", attempt + 1, err)
+          time.sleep(2)
+      sys.exit(1)
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+{{- end }}
+{{- end }}
+{{- end }}

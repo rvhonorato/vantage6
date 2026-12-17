@@ -351,6 +351,7 @@ class Node:
             self.log.debug("Debug mode enabled for proxy server")
             proxy_server.app.debug = True
         proxy_server.app.config["SERVER_IO"] = self.client
+        proxy_server.app.config["N2N"] = self.k8s_container_manager.n2n
 
         # Use 'hq_url' as target of the 'make_request' method.
         proxy_server.hq_url = self.client.hq_url

@@ -34,6 +34,12 @@ spec:
           value: "{{ .Values.node.proxyPort }}"
         - name: V6_PROXY_HOST
           value: http://{{ .Release.Name }}.{{ .Values.namespace | default .Release.Namespace }}.svc.cluster.local
+        - name: V6_N2N_GATEWAY
+          value: {{ .Release.Name }}-gateway.{{ .Values.namespace | default .Release.Namespace }}.svc.cluster.local
+        - name: V6_N2N_CONTROL_PORT
+          value: {{ .Values.gateway.controlPort | quote }}
+        - name: V6_N2N_FORWARD_PORTS
+          value: "{{ int .Values.gateway.forwardPorts.first }}-{{ int .Values.gateway.forwardPorts.last }}"
         - name: KEYCLOAK_URL
           value: {{ .Values.node.keycloak.url | quote }}
         - name: KEYCLOAK_REALM

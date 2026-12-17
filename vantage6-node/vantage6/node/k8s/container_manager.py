@@ -70,6 +70,7 @@ from vantage6.node.k8s.exceptions import (
 from vantage6.node.k8s.jobpod_state_to_run_status_mapper import (
     compute_run_pod_status,
 )
+from vantage6.node.k8s.n2n import N2N
 from vantage6.node.k8s.network_isolation import validate_algorithm_isolation
 from vantage6.node.k8s.run_io import RunIO
 from vantage6.node.util import get_parent_id
@@ -119,6 +120,12 @@ class ContainerManager:
         self.core_api = k8s_client.CoreV1Api()
         # namespace to run the tasks in
         self.task_namespace = self.ctx.config["task_namespace"]
+        # The node chart sets it when the node runs a gateway
+        self.n2n = (
+            N2N(self.core_api, self.task_namespace)
+            if os.environ.get("V6_N2N_GATEWAY")
+            else None
+        )
 
         # labels to identify the task jobs of this node
         self.task_job_labels = {"node_id": self.ctx.identifier}
@@ -577,6 +584,8 @@ class ContainerManager:
             return RunStatus.ACTIVE
 
         task_id = task_info["id"]
+        # A subtask has its own task id but the job id of its parent
+        job_id = task_info["job_id"]
         parent_task_id = get_parent_id(task_info)
 
         try:
@@ -621,6 +630,7 @@ class ContainerManager:
         env_vars[ContainerEnvNames.ALGORITHM_METHOD.value] = task_info["method"]
         env_vars[ContainerEnvNames.FUNCTION_ACTION.value] = action.value
         env_vars[ContainerEnvNames.TASK_ID.value] = str(task_id)
+        env_vars[ContainerEnvNames.JOB_ID.value] = str(job_id)
         env_vars[ContainerEnvNames.NODE_ID.value] = str(self.client.whoami.id_)
         env_vars[ContainerEnvNames.ORGANIZATION_ID.value] = str(
             self.client.whoami.organization_id
@@ -735,6 +745,7 @@ class ContainerManager:
             annotations={
                 "run_id": str(run_io.run_id),
                 "task_id": str(task_id),
+                "job_id": str(job_id),
                 "task_parent_id": str(parent_task_id) if parent_task_id else "",
                 "init_org_id": str(init_org_id),
                 "action": action.value,
@@ -762,7 +773,13 @@ class ContainerManager:
             spec=k8s_client.V1JobSpec(
                 template=k8s_client.V1PodTemplateSpec(
                     metadata=k8s_client.V1ObjectMeta(
-                        labels={"app": run_io.container_name, "role": action}
+                        labels={
+                            "app": run_io.container_name,
+                            "role": action,
+                            "job_id": str(job_id),
+                            # n2n: an exposed port selects the pod of one task
+                            "task_id": str(task_id),
+                        }
                     ),
                     spec=k8s_client.V1PodSpec(
                         containers=[container],
@@ -1754,9 +1771,28 @@ class ContainerManager:
                     core_api=self.core_api,
                     batch_api=self.batch_api,
                 )
+                self._close_n2n_job(annotations)
                 completed_job = True
 
         return result
+
+    def _close_n2n_job(self, annotations: dict) -> None:
+        """Closes the n2n ports of the job if this was its last run here."""
+        if not self.n2n or not annotations.get("job_id"):
+            return
+        jobs = self.batch_api.list_namespaced_job(
+            self.task_namespace, label_selector=self.task_job_label_selector
+        ).items
+        active = {
+            int(job.metadata.annotations["job_id"])
+            for job in jobs
+            if not job.metadata.deletion_timestamp
+            and job.metadata.annotations.get("job_id")
+        }
+        try:
+            self.n2n.close_if_done(int(annotations["job_id"]), active)
+        except Exception:
+            self.log.exception("n2n: cannot close job %s", annotations["job_id"])
 
     def _get_logs(self, run_io: RunIO) -> str:
         """
@@ -2031,6 +2067,7 @@ class ContainerManager:
             batch_api=self.batch_api,
         )
         annotations = job_to_kill.metadata.annotations
+        self._close_n2n_job(annotations)
         parent_id = annotations["task_parent_id"]
         return KilledRun(
             run_id=int(annotations["run_id"]),

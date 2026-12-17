@@ -94,3 +94,29 @@ node:
 
   prometheus:
     enabled: false
+
+# n2n gateway poc: plain TCP, no authentication. Use it only in a lab.
+gateway:
+  image: vantage6-relay:dev
+  imagePullPolicy: IfNotPresent
+  logLevel: info
+  # host:port of the relay at the hub
+  relay: ""
+  # v0: the relay does not check it
+  nodeId: 0
+  # The node adds and removes jobs here at run time
+  controlPort: 7710
+  # The node picks the forward ports of a job from this range
+  forwardPorts:
+    first: 20000
+    last: 20999
+  # Static jobs, for the test pods. Each item:
+  #   jobId: 7
+  #   expose: [{port: 8080}]                                # pods of the job serve on port
+  #   forward: [{listenPort: 9000, peerNode: 2, port: 8080}] # pods of the job dial the gateway
+  jobs: []
+  # Test pods for the sandbox: an echo server for each expose, and a `helm test`
+  # client for each forward that checks the echo
+  test:
+    server: false
+    client: false
