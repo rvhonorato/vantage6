@@ -1,2 +1,4 @@
-from .central import *
-from .federated import *
+from .central import train
+from .federated import supernode
+
+__all__ = ["supernode", "train"]

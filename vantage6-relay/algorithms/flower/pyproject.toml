@@ -13,9 +13,6 @@ dependencies = [
   "numpy",
 ]
 
-[tool.hatch.build.targets.wheel]
-packages = ["v6_flower"]
-
 [tool.flwr.app]
 publisher = "vantage6"
 
@@ -25,5 +22,6 @@ clientapp = "v6_flower.client_app:app"
 
 [tool.flwr.app.config]
 num-server-rounds = 3
+# `train` sets min-nodes to the number of organizations.
 min-nodes = 2
 model-path = "/tmp/final_model.npz"
