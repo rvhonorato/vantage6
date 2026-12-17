@@ -1,8 +1,8 @@
-# n2n relay and gateway poc
+# n2n relay and gateway poc. Build context: vantage6-relay/
 FROM rust:1-alpine AS build
 
 WORKDIR /src
-COPY vantage6-relay/ .
+COPY . .
 # Static musl binary
 RUN cargo build --release --bin relay --bin gateway
 

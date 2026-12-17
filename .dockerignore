@@ -44,5 +44,5 @@ CITATION.cff
 .venv/
 venv/
 
-# Ignore local Rust builds
-vantage6-relay/target/
+# The relay is built with its own context (docker/relay.Dockerfile)
+vantage6-relay/
