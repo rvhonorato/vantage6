@@ -9,8 +9,10 @@ app = ServerApp()
 @app.main()
 def main(grid: Grid, context: Context) -> None:
     cfg = context.run_config
-    model = ArrayRecord([np.ones((1, 1))])
+    # Linear model [w, b]
+    model = ArrayRecord([np.zeros(2)])
     result = FedAvg(min_available_nodes=cfg["min-nodes"]).start(
         grid=grid, initial_arrays=model, num_rounds=cfg["num-server-rounds"]
     )
-    np.savez(cfg["model-path"], *result.arrays.to_numpy_ndarrays())
+    w, b = result.arrays.to_numpy_ndarrays()[0]
+    np.savez(cfg["model-path"], w=w, b=b)
