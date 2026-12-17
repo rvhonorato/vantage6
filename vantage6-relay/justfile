@@ -14,7 +14,7 @@ hq_url := "http://localhost:30761/hq"
 auth_url := "http://localhost:30764"
 k8s := "--context " + profile + " --namespace default"
 node_image := "n2n-node"
-flower_image := "ghcr.io/rvhonorato/v6-n2n-flwr:b3f8ca4"
+flower_image := "ghcr.io/rvhonorato/v6-n2n-flwr:f930aac"
 # Build inside minikube, so the sandbox needs no registry
 docker_env := 'eval "$(minikube -p ' + profile + ' docker-env)"'
 
@@ -31,8 +31,13 @@ build-relay:
 
 # Stop and start the whole sandbox
 restart:
-    uv run v6 sandbox stop --name {{ name }} {{ k8s }}
-    uv run v6 sandbox start --name {{ name }} {{ k8s }} --local-chart-dir charts
+    uv run v6 sandbox stop \
+        --name {{ name }} \
+        {{ k8s }}
+    uv run v6 sandbox start \
+        --name {{ name }} \
+        {{ k8s }} \
+        --local-chart-dir charts
 
 # Check the UI, HQ, the relay, and node 1 to node 2 through the gateways
 check:
@@ -40,9 +45,11 @@ check:
     curl -s -o /dev/null -w "hq     %{http_code}\n" {{ hq_url }}/version
     python3 -c 'import socket; s = socket.create_connection(("localhost", {{ relay_port }}), 3); s.sendall(b"{}\n"); print("relay ", s.recv(200).decode().strip())'
     # No --logs: helm looks for the pod in the release namespace, not the task namespace
-    helm test vantage6-{{ name }}-node-1-user-node --kube-context {{ profile }} --namespace default
+    helm test vantage6-{{ name }}-node-1-user-node \
+        --kube-context {{ profile }} \
+        --namespace default
 
-# The node opens the n2n ports of the job when the algorithm asks for them.
+# The node opens the n2n ports of the job when it starts a run.
 [doc("M6: run Flower FedAvg as a vantage6 task through the relay")]
 flower:
     #!/usr/bin/env -S uv run python
@@ -71,11 +78,17 @@ flower:
 
 # Remove the sandbox and the minikube profile
 down:
-    -uv run v6 sandbox stop --name {{ name }} {{ k8s }}
+    -uv run v6 sandbox stop \
+        --name {{ name }} \
+        {{ k8s }}
     # remove crashes with --data-dir (a CLI bug), so clean the data folder below
     -uv run v6 sandbox remove --name {{ name }}
     # Files in the data folder belong to container users
-    docker run --rm --user 0 -v "{{ data }}:/d" alpine sh -c 'rm -rf /d/* /d/.[!.]*'
+    docker run \
+        --rm \
+        --user 0 \
+        -v "{{ data }}:/d" \
+        alpine sh -c 'rm -rf /d/* /d/.[!.]*'
     minikube delete -p {{ profile }}
 
 _cluster:
@@ -83,11 +96,20 @@ _cluster:
     set -euo pipefail
     minikube -p {{ profile }} status >/dev/null 2>&1 && exit 0
     mkdir -p "{{ data }}"
-    minikube start -p {{ profile }} --driver=docker --container-runtime=docker --cni=calico \
-        --cpus=6 --memory=12g \
-        --ports=30760:30760 --ports=30761:30761 --ports=30762:30762 \
-        --ports=30763:30763 --ports=30764:30764 --ports={{ relay_port }}:{{ relay_port }} \
-        --mount --mount-string="{{ data }}:{{ data }}"
+    minikube start -p {{ profile }} \
+        --driver=docker \
+        --container-runtime=docker \
+        --cni=calico \
+        --cpus=6 \
+        --memory=12g \
+        --ports=30760:30760 \
+        --ports=30761:30761 \
+        --ports=30762:30762 \
+        --ports=30763:30763 \
+        --ports=30764:30764 \
+        --ports={{ relay_port }}:{{ relay_port }} \
+        --mount \
+        --mount-string="{{ data }}:{{ data }}"
 
 # Create the sandbox if needed, and enable the relay in the hub config
 _hub:
@@ -95,8 +117,12 @@ _hub:
     set -euo pipefail
     if [[ ! -f "{{ hub_config }}" ]]; then
         echo "create sandbox {{ name }}: a browser opens, sign in with admin/admin"
-        uv run v6 sandbox new --name {{ name }} --node-image {{ node_image }} \
-            --local-chart-dir charts --data-dir "{{ data }}" {{ k8s }}
+        uv run v6 sandbox new \
+            --name {{ name }} \
+            --node-image {{ node_image }} \
+            --local-chart-dir charts \
+            --data-dir "{{ data }}" \
+            {{ k8s }}
     fi
     # v6 sandbox new cannot enable the relay, so add it to the hub config
     grep -q '^relay:' "{{ hub_config }}" || cat >>"{{ hub_config }}" <<EOF
@@ -138,6 +164,8 @@ _sites:
             "relay": "vantage6-{{ name }}-user-hub-relay.default.svc.cluster.local:7700",
             # The n2n address is the organization id; node n belongs to org_n (id n)
             "nodeId": n,
+            # The Flower SuperLink port
+            "ports": [8000],
             "jobs": jobs,
         }
         if n == 1:
