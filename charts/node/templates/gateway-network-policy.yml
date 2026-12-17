@@ -1,4 +1,45 @@
 {{- $nodeNs := .Values.namespace | default .Release.Namespace }}
+# Only the node may change the jobs of the gateway, and only pods of a job may
+# dial the forward ports
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-gateway
+  namespace: {{ $nodeNs }}
+spec:
+  podSelector:
+    matchLabels:
+      app: {{ .Release.Name }}-gateway
+      component: gateway
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+{{ include "node.matchLabels" . | indent 10 }}
+          component: node
+    ports:
+    - protocol: TCP
+      port: {{ int .Values.gateway.controlPort }}
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ .Values.node.taskNamespace }}
+      podSelector:
+        matchExpressions:
+        - key: job_id
+          operator: Exists
+    ports:
+    - protocol: TCP
+      port: {{ int .Values.gateway.forwardPorts.first }}
+      endPort: {{ int .Values.gateway.forwardPorts.last }}
+    {{- range .Values.gateway.jobs }}
+    {{- range .forward }}
+    - protocol: TCP
+      port: {{ int .listenPort }}
+    {{- end }}
+    {{- end }}
 {{- range .Values.gateway.jobs }}
 {{- $jobId := int64 .jobId }}
 ---

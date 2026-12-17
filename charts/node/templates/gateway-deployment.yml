@@ -33,7 +33,7 @@ spec:
         image: {{ .Values.gateway.image }}
         imagePullPolicy: {{ .Values.gateway.imagePullPolicy }}
         command: ["/gateway"]
-        args: ["--config", "/etc/n2n/gateway.json"]
+        args: ["--config", "/etc/n2n/gateway.json", "--control", "0.0.0.0:{{ int .Values.gateway.controlPort }}"]
         env:
         - name: RUST_LOG
           value: {{ .Values.gateway.logLevel | quote }}

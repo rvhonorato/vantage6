@@ -1,28 +1,28 @@
-{{- $ports := list }}
+{{- $ports := list (int .Values.gateway.controlPort) }}
 {{- range .Values.gateway.jobs }}
 {{- range .forward }}
 {{- $ports = append $ports (int .listenPort) }}
 {{- end }}
 {{- end }}
-{{- if $ports }}
-# The pods of a job dial the forward ports here
+# Headless: the name resolves to the gateway pod, so the forward ports that the
+# node opens at run time work without a change here
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ .Release.Name }}-gateway
   namespace: {{ .Values.namespace | default .Release.Namespace }}
 spec:
+  clusterIP: None
   selector:
     app: {{ .Release.Name }}-gateway
     component: gateway
   ports:
   {{- range $ports }}
-  - name: f{{ . }}
+  - name: p{{ . }}
     protocol: TCP
     port: {{ . }}
     targetPort: {{ . }}
   {{- end }}
-{{- end }}
 {{- range .Values.gateway.jobs }}
 {{- $jobId := int64 .jobId }}
 {{- range .expose }}

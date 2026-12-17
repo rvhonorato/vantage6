@@ -104,7 +104,13 @@ gateway:
   relay: ""
   # v0: the relay does not check it
   nodeId: 0
-  # Static in v0. Each item:
+  # The node adds and removes jobs here at run time
+  controlPort: 7710
+  # The node picks the forward ports of a job from this range
+  forwardPorts:
+    first: 20000
+    last: 20999
+  # Static jobs, for the test pods. Each item:
   #   jobId: 7
   #   expose: [{port: 8080}]                                # pods of the job serve on port
   #   forward: [{listenPort: 9000, peerNode: 2, port: 8080}] # pods of the job dial the gateway
