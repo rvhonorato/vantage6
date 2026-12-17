@@ -1,4 +1,5 @@
 use std::io::IsTerminal;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 
 use clap::Parser;
@@ -10,6 +11,10 @@ use vantage6_relay::gateway::{self, Config};
 struct Args {
     #[arg(long, default_value = "/etc/n2n/gateway.json")]
     config: PathBuf,
+    /// Address of the control API (`PUT /jobs`, `DELETE /jobs/{job_id}`).
+    /// Without it, the jobs of the config are fixed.
+    #[arg(long)]
+    control: Option<SocketAddr>,
 }
 
 #[tokio::main]
@@ -25,5 +30,5 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::load(&args.config)?;
     tracing::info!(relay = %config.relay, node_id = config.node_id, "gateway v0 (plain TCP, no authentication)");
-    gateway::run(config).await
+    gateway::run(config, args.control).await
 }
